@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FSM Simulator – DFA &amp; NFA</title>
+<style>
+:root{--bg:#f3f1ea;--panel:#fffdf8;--ink:#1d2433;--mute:#66707f;--line:#cfc9ba;--accent:#2a4d8f;--active:#3fae5a;--ok:#1f7a3a;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#161a22;--panel:#1e232d;--ink:#e8e6df;--mute:#9aa3b1;--line:#3a4252;--accent:#8fb0ee;--active:#4cc36b;--ok:#6fdc8c;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{padding:16px 24px;border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:20px}
+header p{margin:2px 0 0;color:var(--mute);font-size:13px}
+main{display:grid;grid-template-columns:340px 1fr;gap:16px;padding:16px 24px;max-width:1280px;margin:auto}
+@media(max-width:860px){main{grid-template-columns:1fr;padding:12px}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+h2{font-size:15px;margin:0 0 8px}
+label{font-size:13px;color:var(--mute)}
+textarea,input[type=text],select{width:100%;font:14px/1.5 ui-monospace,Consolas,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+textarea{height:230px;resize:vertical}
+button{font:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:6px;cursor:pointer}
+button.sec{background:transparent;color:var(--accent)}
+button:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--active);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.stack{display:flex;flex-direction:column;gap:16px}
+#err{color:var(--bad);font-size:13px;min-height:20px;margin-top:6px;white-space:pre-line}
+#graph{width:100%;height:auto;background:var(--panel);border-radius:6px;touch-action:none}
+.state circle{fill:var(--panel);stroke:var(--ink);stroke-width:2;transition:fill .2s}
+.state.active circle.main{fill:var(--active)}
+.state.dead circle.main{fill:var(--bad)}
+.state text{fill:var(--ink);font-size:14px;text-anchor:middle;dominant-baseline:central;pointer-events:none;font-weight:600}
+.state{cursor:grab}
+.edge{fill:none;stroke:var(--mute);stroke-width:1.6}
+.edge.hot{stroke:var(--active);stroke-width:3}
+.elabel{fill:var(--accent);font-size:14px;font-weight:600;text-anchor:middle;paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+#tape{display:flex;gap:4px;flex-wrap:wrap;margin:12px 0;min-height:38px}
+#tape span{min-width:32px;height:36px;display:grid;place-items:center;border:1px solid var(--line);border-radius:4px;font:600 16px ui-monospace,monospace;background:var(--bg)}
+#tape span.done{background:var(--active);color:#fff;border-color:var(--active)}
+#tape span.next{border-color:var(--accent);border-width:2px}
+#status{font-weight:700;font-size:18px;min-height:28px}
+#status.ok{color:var(--ok)}#status.bad{color:var(--bad)}
+#info{color:var(--mute);font-size:13px;min-height:20px}
+.hint{font-size:12px;color:var(--mute);margin:6px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>FSM Simulator</h1>
+  <p>Simulator DFA &amp; NFA (mendukung transisi ε) – Teori Bahasa dan Otomata</p>
+</header>
+<main>
+  <div class="stack">
+    <section>
+      <h2>Definisi mesin</h2>
+      <label for="ex">Contoh</label>
+      <select id="ex"></select>
+      <label for="def" style="display:block;margin-top:8px">Tupel (states, start, final, alphabet, transisi)</label>
+      <textarea id="def" spellcheck="false"></textarea>
+      <p class="hint">Transisi: <code>dari,simbol,tujuan</code> (NFA: beberapa tujuan dipisah koma). Simbol ε ditulis <code>e</code> atau <code>ε</code>. Node bisa digeser dengan drag.</p>
+      <div class="row"><button id="build">Buat diagram</button></div>
+      <div id="err" role="alert"></div>
+    </section>
+  </div>
+  <div class="stack">
+    <section>
+      <h2>Diagram</h2>
+      <svg id="graph" viewBox="0 0 800 480" aria-label="Diagram FSM">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--mute)"/></marker>
+          <marker id="arrHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--active)"/></marker>
+        </defs>
+        <g id="edges"></g><g id="nodes"></g>
+      </svg>
+    </section>
+    <section>
+      <h2>Simulasi string</h2>
+      <label for="inp">String uji (kosongkan untuk string kosong ε)</label>
+      <input type="text" id="inp" value="aabb" autocomplete="off" spellcheck="false">
+      <div class="row">
+        <button id="start">Start / Reset</button>
+        <button id="back" class="sec">◀ Step Backward</button>
+        <button id="fwd" class="sec">Step Forward ▶</button>
+        <button id="all">Run All</button>
+      </div>
+      <div id="tape" aria-label="Pita input"></div>
+      <div id="info"></div>
+      <div id="status" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const EXAMPLES = {
+  "DFA: string berakhiran ab": `states: q0,q1,q2
+start: q0
+final: q2
+alphabet: a,b
+transitions:
+q0,a,q1
+q0,b,q0
+q1,a,q1
+q1,b,q2
+q2,a,q1
+q2,b,q0`,
+  "DFA: jumlah 'a' genap": `states: even,odd
+start: even
+final: even
+alphabet: a,b
+transitions:
+even,a,odd
+even,b,even
+odd,a,even
+odd,b,odd`,
+  "NFA: mengandung substring aa": `states: q0,q1,q2
+start: q0
+final: q2
+alphabet: a,b
+transitions:
+q0,a,q0,q1
+q0,b,q0
+q1,a,q2
+q2,a,q2
+q2,b,q2`,
+  "ε-NFA: a* diikuti b*": `states: q0,q1
+start: q0
+final: q1
+alphabet: a,b
+transitions:
+q0,a,q0
+q0,e,q1
+q1,b,q1`
+};
+const EPS = ["e","ε","eps","λ"];
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const R = 26;
+
+let M = null;          // mesin: {states,start,final,alphabet,delta}
+let pos = {};          // posisi node
+let word = "", hist = [], idx = 0, invalid = null;
+
+/* ---------- Parser ---------- */
+function list(s){ return s.split(/[,\s]+/).map(x=>x.trim()).filter(Boolean); }
+function parse(text){
+  const errs = [], m = {states:[],start:null,final:[],alphabet:[],delta:{}};
+  const trans = []; let inTrans = false;
+  text.split("\n").forEach((raw,i)=>{
+    const line = raw.trim(); if(!line || line.startsWith("#")) return;
+    const kv = line.match(/^(states|start|final|alphabet|transitions)\s*:\s*(.*)$/i);
+    if(kv){
+      const k = kv[1].toLowerCase(), v = kv[2];
+      inTrans = false;
+      if(k==="states") m.states = list(v);
+      else if(k==="start") m.start = list(v)[0] || null;
+      else if(k==="final") m.final = list(v);
+      else if(k==="alphabet") m.alphabet = list(v);
+      else { inTrans = true; if(v.trim()) trans.push([i+1,v]); }
+    } else if(inTrans) trans.push([i+1,line]);
+    else errs.push(`Baris ${i+1}: format tidak dikenali.`);
+  });
+  if(!m.states.length) errs.push("states belum diisi.");
+  if(!m.start) errs.push("start belum diisi.");
+  else if(!m.states.includes(m.start)) errs.push(`State awal "${m.start}" tidak ada di states.`);
+  m.final.forEach(f=>{ if(!m.states.includes(f)) errs.push(`State akhir "${f}" tidak ada di states.`); });
+  trans.forEach(([n,t])=>{
+    const p = list(t);
+    if(p.length<3){ errs.push(`Baris ${n}: transisi butuh dari,simbol,tujuan.`); return; }
+    const [from,sym0,...to] = p;
+    const sym = EPS.includes(sym0) ? "ε" : sym0;
+    if(!m.states.includes(from)) errs.push(`Baris ${n}: state "${from}" tidak dikenal.`);
+    if(sym!=="ε" && !m.alphabet.includes(sym)) errs.push(`Baris ${n}: simbol "${sym}" tidak ada di alphabet.`);
+    to.forEach(s=>{ if(!m.states.includes(s)) errs.push(`Baris ${n}: state "${s}" tidak dikenal.`); });
+    const key = from+"\u0000"+sym;
+    (m.delta[key] ||= new Set());
+    to.forEach(s=>m.delta[key].add(s));
+  });
+  return {m,errs};
+}
+
+/* ---------- Simulasi ---------- */
+function closure(set){
+  const out = new Set(set), st = [...set];
+  while(st.length){
+    const s = st.pop();
+    (M.delta[s+"\u0000ε"]||[]).forEach(t=>{ if(!out.has(t)){ out.add(t); st.push(t);} });
+  }
+  return out;
+}
+function move(set,sym){
+  const out = new Set();
+  set.forEach(s=>(M.delta[s+"\u0000"+sym]||[]).forEach(t=>out.add(t)));
+  return closure(out);
+}
+function buildHistory(){
+  hist = [closure(new Set([M.start]))];
+  invalid = null;
+  for(const ch of word){
+    if(!M.alphabet.includes(ch)){ invalid = ch; break; }
+    hist.push(move(hist[hist.length-1],ch));
+  }
+}
+function resetSim(){
+  if(!M) return;
+  word = $("inp").value.trim();
+  buildHistory(); idx = 0; render();
+}
+function step(d){
+  if(!M) return;
+  const max = hist.length-1;
+  idx = Math.max(0,Math.min(max,idx+d)); render();
+}
+function runAll(){ if(!M) return; resetSim(); idx = hist.length-1; render(); }
+
+/* ---------- Render diagram ---------- */
+function el(tag,attrs={},parent){
+  const e = document.createElementNS(NS,tag);
+  for(const k in attrs) e.setAttribute(k,attrs[k]);
+  parent && parent.appendChild(e); return e;
+}
+function layout(){
+  const n = M.states.length, cx = 400, cy = 240, r = Math.min(170,60+n*28);
+  const old = pos; pos = {};
+  M.states.forEach((s,i)=>{
+    if(old[s]) { pos[s] = old[s]; return; }
+    if(n===1) pos[s] = {x:cx,y:cy};
+    else { const a = -Math.PI/2 + 2*Math.PI*i/n - Math.PI/2*0; pos[s] = {x:cx+Math.max(r,120)*1.35*Math.cos(a+Math.PI), y:cy+r*Math.sin(a+Math.PI)}; }
+  });
+}
+function edgeGroups(){
+  const g = {};
+  for(const key in M.delta){
+    const [from,sym] = key.split("\u0000");
+    M.delta[key].forEach(to=>{ const k = from+"\u0000"+to; (g[k] ||= {from,to,syms:[]}).syms.push(sym); });
+  }
+  return Object.values(g);
+}
+function centroid(){
+  const v = Object.values(pos); return {x:v.reduce((a,p)=>a+p.x,0)/v.length, y:v.reduce((a,p)=>a+p.y,0)/v.length};
+}
+function draw(){
+  const E = $("edges"), N = $("nodes"); E.innerHTML = ""; N.innerHTML = "";
+  const groups = edgeGroups(), has = new Set(groups.map(g=>g.from+"\u0000"+g.to));
+  const c = centroid();
+  groups.forEach(g=>{
+    const a = pos[g.from], b = pos[g.to], label = [...new Set(g.syms)].join(","), grp = el("g",{"data-from":g.from,"data-to":g.to,"data-syms":[...new Set(g.syms)].join("|")},E);
+    let d, lx, ly;
+    if(g.from===g.to){
+      let dx = a.x-c.x, dy = a.y-c.y, L = Math.hypot(dx,dy)||1; dx/=L; dy/=L; if(L<1){dx=0;dy=-1;}
+      const nx = -dy, ny = dx, s = R*0.7;
+      const p1 = {x:a.x+dx*R+nx*s*0.5, y:a.y+dy*R+ny*s*0.5}, p2 = {x:a.x+dx*R-nx*s*0.5, y:a.y+dy*R-ny*s*0.5};
+      const k = 2.6*R;
+      d = `M${p1.x},${p1.y} C${a.x+dx*k+nx*s*2},${a.y+dy*k+ny*s*2} ${a.x+dx*k-nx*s*2},${a.y+dy*k-ny*s*2} ${p2.x},${p2.y}`;
+      lx = a.x+dx*(R*2.35); ly = a.y+dy*(R*2.35);
+    } else {
+      const mx = (a.x+b.x)/2, my = (a.y+b.y)/2, dx = b.x-a.x, dy = b.y-a.y, L = Math.hypot(dx,dy)||1;
+      const bend = has.has(g.to+"\u0000"+g.from) ? 38 : 0;
+      const cx2 = mx + (-dy/L)*bend*2, cy2 = my + (dx/L)*bend*2;
+      const t1 = norm(cx2-a.x,cy2-a.y), t2 = norm(cx2-b.x,cy2-b.y);
+      const sx = a.x+t1.x*R, sy = a.y+t1.y*R, ex = b.x+t2.x*(R+2), ey = b.y+t2.y*(R+2);
+      d = `M${sx},${sy} Q${cx2},${cy2} ${ex},${ey}`;
+      lx = 0.25*sx+0.5*cx2+0.25*ex; ly = 0.25*sy+0.5*cy2+0.25*ey;
+      if(bend===0){ lx += (-dy/L)*12; ly += (dx/L)*12; } else { lx += (-dy/L)*(bend>0?10:-10); ly += (dx/L)*(bend>0?10:-10); }
+    }
+    el("path",{d,class:"edge","marker-end":"url(#arr)"},grp);
+    const t = el("text",{x:lx,y:ly+5,class:"elabel"},grp); t.textContent = label;
+  });
+  M.states.forEach(s=>{
+    const p = pos[s], g = el("g",{class:"state","data-s":s,transform:`translate(${p.x},${p.y})`},N);
+    el("circle",{r:R,class:"main"},g);
+    if(M.final.includes(s)) el("circle",{r:R-6,fill:"none",stroke:"var(--ink)","stroke-width":2},g);
+    el("text",{},g).textContent = s;
+    if(s===M.start) el("path",{d:`M${-R-46},0 L${-R-2},0`,stroke:"var(--ink)","stroke-width":2,fill:"none","marker-end":"url(#arr)"},g);
+    drag(g,s);
+  });
+  paint();
+}
+function norm(x,y){ const L = Math.hypot(x,y)||1; return {x:x/L,y:y/L}; }
+let dragging = null;
+function drag(g,s){ g.addEventListener("pointerdown",e=>{ dragging = s; e.preventDefault(); }); }
+(function(){
+  const svg = $("graph");
+  svg.addEventListener("pointermove",ev=>{
+    if(!dragging) return;
+    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+    pos[dragging] = {x:Math.max(R+4,Math.min(800-R-4,q.x)), y:Math.max(R+4,Math.min(480-R-4,q.y))};
+    draw();
+  });
+  ["pointerup","pointerleave","pointercancel"].forEach(t=>svg.addEventListener(t,()=>{dragging=null;}));
+})();
+
+/* ---------- Highlight & UI ---------- */
+function paint(){
+  if(!M || !hist.length) return;
+  const cur = hist[idx] || new Set(), last = idx===hist.length-1 && !invalid || (invalid && idx===hist.length-1);
+  document.querySelectorAll(".state").forEach(g=>{
+    const s = g.dataset.s; g.classList.toggle("active",cur.has(s)); g.classList.remove("dead");
+  });
+  // sorot panah yang baru dilalui
+  const sym = idx>0 ? word[idx-1] : null, prev = idx>0 ? hist[idx-1] : null;
+  document.querySelectorAll("#edges g").forEach(g=>{
+    let hot = false;
+    if(prev && cur.has(g.dataset.to) && prev.has(g.dataset.from)){
+      hot = g.dataset.syms.split("|").some(y=>y===sym||y==="ε");
+    }
+    const p = g.querySelector("path"); p.classList.toggle("hot",hot);
+    p.setAttribute("marker-end",hot?"url(#arrHot)":"url(#arr)");
+  });
+}
+function render(){
+  if(!M) return;
+  const chars = [...word];
+  const tape = $("tape"); tape.innerHTML = "";
+  if(!chars.length){ const s = document.createElement("span"); s.textContent = "ε"; tape.appendChild(s); }
+  chars.forEach((ch,i)=>{
+    const s = document.createElement("span"); s.textContent = ch;
+    if(i<idx) s.className = "done"; else if(i===idx) s.className = "next";
+    tape.appendChild(s);
+  });
+  paint();
+  const cur = hist[idx], total = hist.length-1, atEnd = idx===total;
+  $("info").textContent = `Langkah ${idx} dari ${chars.length} · state aktif: ` + (cur.size ? "{"+[...cur].join(", ")+"}" : "∅ (tidak ada jalur)");
+  const st = $("status"); st.className = ""; st.textContent = "";
+  if(invalid && atEnd){ st.className = "bad"; st.textContent = `REJECTED – simbol "${invalid}" tidak ada di alphabet`; }
+  else if(atEnd){
+    const ok = [...cur].some(s=>M.final.includes(s));
+    st.className = ok ? "ok" : "bad"; st.textContent = ok ? "ACCEPTED" : "REJECTED";
+  }
+  $("back").disabled = idx===0; $("fwd").disabled = atEnd;
+}
+
+/* ---------- Build ---------- */
+function build(){
+  const {m,errs} = parse($("def").value);
+  $("err").textContent = errs.join("\n");
+  if(errs.length){ return; }
+  M = m; layout(); draw(); resetSim();
+}
+
+/* ---------- Init ---------- */
+const sel = $("ex");
+Object.keys(EXAMPLES).forEach(k=>{ const o = document.createElement("option"); o.textContent = k; sel.appendChild(o); });
+sel.onchange = ()=>{ $("def").value = EXAMPLES[sel.value]; pos = {}; build(); };
+$("build").onclick = ()=>{ pos = {}; build(); };
+$("start").onclick = resetSim;
+$("fwd").onclick = ()=>step(1);
+$("back").onclick = ()=>step(-1);
+$("all").onclick = runAll;
+$("inp").addEventListener("keydown",e=>{ if(e.key==="Enter") resetSim(); });
+$("def").value = EXAMPLES[sel.value]; build();
+</script>
+</body>
+</html>
